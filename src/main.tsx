@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
@@ -383,16 +383,47 @@ function Overview(d: Report) {
     </>
   );
 }
-const root = createRoot(document.getElementById("root")!);
-let version = 0;
-function render(text: string) {
-  let body;
-  try {
-    body = <Overview key={++version} {...analyze(text)} />;
-  } catch (e) {
-    body = <aside role="alert">{String(e)}</aside>;
-  }
-  root.render(
+function App() {
+  const [request, setRequest] = useState<{ file?: File }>({});
+  const [report, setReport] = useState<Report>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setReport(undefined);
+    setError("");
+    const timer = window.setTimeout(() => {
+      active = false;
+      controller.abort();
+      setError(
+        "Reading the filings timed out after 15 seconds. Check your connection or open a local JSON file.",
+      );
+    }, 15000);
+    async function read() {
+      if (request.file) return request.file.text();
+      const response = await fetch(import.meta.env.BASE_URL + "filings.json", {
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw new Error("filings.json returned HTTP " + response.status);
+      return response.text();
+    }
+    read()
+      .then((text) => {
+        if (active) setReport(analyze(text));
+      })
+      .catch((reason) => {
+        if (active) setError("Could not load filings. " + String(reason));
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [request]);
+  return (
     <>
       <header>
         <nav>
@@ -408,19 +439,46 @@ function render(text: string) {
               className="sr-only"
               type="file"
               accept=".json"
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) render(await f.text().catch(() => ""));
+                if (f) setRequest({ file: f });
+                e.target.value = "";
               }}
             />
           </label>
         </nav>
       </header>
-      <main>{body}</main>
-    </>,
+      <main>
+        {error ? (
+          <aside role="alert">
+            {error}{" "}
+            <button onClick={() => setRequest({ ...request })}>Retry</button>
+            {request.file && (
+              <button onClick={() => setRequest({})}>
+                Load default filings
+              </button>
+            )}
+          </aside>
+        ) : report ? (
+          <Overview {...report} />
+        ) : (
+          <p role="status">Loading FileSure company filings…</p>
+        )}
+      </main>
+    </>
   );
 }
-fetch(import.meta.env.BASE_URL + "filings.json")
-  .then((r) => r.text())
-  .then(render)
-  .catch(() => render(""));
+const container = document.getElementById("root")!;
+createRoot(container, {
+  onUncaughtError(error) {
+    console.error(error);
+    const message = document.createElement("p");
+    message.setAttribute("role", "alert");
+    message.textContent = "FileSure couldn't display the report. ";
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    retry.onclick = () => location.reload();
+    message.append(retry);
+    container.replaceChildren(message);
+  },
+}).render(<App />);

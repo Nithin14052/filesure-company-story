@@ -4,12 +4,47 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FileSure · Company intelligence</title>
+    <link rel="icon" href="data:," />
+    <script>
+      // Runs independently of the application bundle, including on a failed import.
+      function startupError() {
+        const status = document.getElementById("startup");
+        if (!status) return;
+        status.setAttribute("role", "alert");
+        status.textContent =
+          "FileSure couldn't start. Check your connection or blocked scripts.";
+        const retry = document.createElement("button");
+        retry.textContent = "Retry";
+        retry.onclick = () => location.reload();
+        status.append(" ", retry);
+      }
+      window.addEventListener(
+        "error",
+        function (event) {
+          if (
+            event.target instanceof HTMLScriptElement ||
+            event instanceof ErrorEvent
+          )
+            startupError();
+        },
+        true,
+      );
+      setTimeout(startupError, 15000);
+    </script>
   </head>
   <body>
     <div id="root">
-      <div role="status" style="margin: 12vh auto; padding: 1rem; max-width: 34rem; font: 16px system-ui; color: #142b43">
-        Loading FileSure company filings…
-        <p>If this takes too long, <a href="./">reload the report</a>.</p>
+      <div
+        role="status"
+        style="
+          margin: 12vh auto;
+          padding: 1rem;
+          max-width: 34rem;
+          font: 16px system-ui;
+          color: #142b43;
+        "
+      >
+        <div id="startup">Starting FileSure…</div>
         <noscript>Enable JavaScript to view this report.</noscript>
       </div>
     </div>
